@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#234e43">
+  <meta name="description" content="Practice for a job interview in English. Get questions based on the role and your CV, review feedback, and revise your answers.">
+  <title>NextStep · Interview practice</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="engine.js" defer></script>
+  <script src="research.js" defer></script>
+  <script src="api.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to main content</a>
+  <div id="app" class="app-shell">
+    <header class="app-header">
+      <a href="#" class="app-brand" data-action="nav" data-route="home" aria-label="NextStep home"><img src="icon.svg" alt=""><b>NextStep</b></a>
+      <nav class="app-nav" aria-label="Main navigation">
+        <button data-action="nav" data-route="home">Practice</button>
+        <button data-action="nav" data-route="history">History</button>
+        <button data-action="nav" data-route="research">About</button>
+      </nav>
+    </header>
+    <main class="main app-main" id="main" tabindex="-1"></main>
+  </div>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
