@@ -23,7 +23,7 @@ else:
 import gradio as gr
 from fastapi import HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import ValidationError
 
 from backend.cv import MAX_CV_BYTES, read_cv
@@ -41,13 +41,18 @@ def home():
     return FileResponse(FRONTEND / "index.html")
 
 
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return Response(status_code=204)
+
+
 async def static_asset(request: Request):
     # Only exact routes for the shipped assets are registered below.
     return FileResponse(FRONTEND / request.url.path.rsplit("/", 1)[-1])
 
 
 for asset in FRONTEND.iterdir():
-    if asset.is_file() and asset.suffix in {".js", ".mjs", ".css", ".svg"}:
+    if asset.is_file() and asset.suffix in {".js", ".mjs", ".css"}:
         app.add_route("/" + asset.name, static_asset, methods=["GET"])
 
 

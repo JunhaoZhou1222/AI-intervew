@@ -21,24 +21,34 @@
   }
 
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const icons = {
-    arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>',
-    download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',
-    trash:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',
-  };
-  const ico = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
   let storageProblem = false;
   let data = {sessions:[],draft:null,pending:{}};
   try {
     const raw = localStorage.getItem(STORE);
-    if(raw){const parsed = JSON.parse(raw);if(!parsed || !Array.isArray(parsed.sessions))throw Error('Invalid storage');data={sessions:parsed.sessions.filter(validSession),draft:validSession(parsed.draft)?parsed.draft:null,pending:parsed.pending && typeof parsed.pending==='object'?parsed.pending:{}};}
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.sessions)) throw Error('Invalid storage');
+      let migrated = false;
+      for (const record of [...parsed.sessions, parsed.draft]) {
+        if (record && (Object.hasOwn(record, 'confidenceBefore') || Object.hasOwn(record, 'confidenceAfter'))) {
+          delete record.confidenceBefore;
+          delete record.confidenceAfter;
+          migrated = true;
+        }
+      }
+      data = {
+        sessions: parsed.sessions.filter(validSession),
+        draft: validSession(parsed.draft) ? parsed.draft : null,
+        pending: parsed.pending && typeof parsed.pending === 'object' ? parsed.pending : {}
+      };
+      if (migrated) localStorage.setItem(STORE, JSON.stringify(parsed));
+    }
   } catch { storageProblem=true; }
   function validSession(s){
-    const confidence=v=>Number.isInteger(v) && v>=1 && v<=5;
-    return !!s && typeof s.id==='string' && typeof s.startedAt==='string' && Number.isFinite(Date.parse(s.startedAt)) && (!s.savedAt || (typeof s.savedAt==='string' && Number.isFinite(Date.parse(s.savedAt)))) && confidence(s.confidenceBefore) && (s.confidenceAfter===null || confidence(s.confidenceAfter)) && typeof s.reflection==='string' && typeof s.isDemo==='boolean' && Array.isArray(s.questions) && s.questions.length>0 && s.questions.length<=3 && s.questions.every(q=>q && typeof q.text==='string' && typeof q.hint==='string') && Array.isArray(s.answers) && s.answers.length===s.questions.length && s.answers.every(a=>a && typeof a.original==='string' && typeof a.followUp==='string' && typeof a.followUpAnswer==='string' && typeof a.revision==='string' && (a.revisionDraft===undefined || typeof a.revisionDraft==='string')) && Number.isInteger(s.index) && s.index>=0 && s.index<s.questions.length && ['primary','followup','reflection','review'].includes(s.stage);
+    return !!s && typeof s.id==='string' && typeof s.startedAt==='string' && Number.isFinite(Date.parse(s.startedAt)) && (!s.savedAt || (typeof s.savedAt==='string' && Number.isFinite(Date.parse(s.savedAt)))) && typeof s.reflection==='string' && typeof s.isDemo==='boolean' && Array.isArray(s.questions) && s.questions.length>0 && s.questions.length<=3 && s.questions.every(q=>q && typeof q.text==='string' && typeof q.hint==='string') && Array.isArray(s.answers) && s.answers.length===s.questions.length && s.answers.every(a=>a && typeof a.original==='string' && typeof a.followUp==='string' && typeof a.followUpAnswer==='string' && typeof a.revision==='string' && (a.revisionDraft===undefined || typeof a.revisionDraft==='string')) && Number.isInteger(s.index) && s.index>=0 && s.index<s.questions.length && ['primary','followup','reflection','review'].includes(s.stage);
   }
   let route='home', session=data.draft, selectedQuestion=0, reviewTab='feedback', coachReply='', error='';
-  let config={role:'',focus:'teamwork',count:1,confidence:3,advanced:false};
+  let config={role:'',focus:'teamwork',count:1,advanced:false};
   // Full CV text stays in memory. Generated question evidence may be saved with the questions.
   let cv=null, cvError='';
   function cvUpload(){
@@ -106,7 +116,7 @@
     });
     main.classList.toggle('home-main', route === 'home');
     main.innerHTML = `
-        ${busy?`<div class="busy-overlay" role="status"><div class="busy-card"><span class="spinner" aria-hidden="true"></span>${esc(busyMessage)}</div></div>`:''}
+        ${busy?`<div class="busy-overlay" role="status"><div class="busy-card">${esc(busyMessage)}</div></div>`:''}
         ${error && !['interview','review'].includes(route)?`<div class="error" role="alert">${esc(error)}</div>`:''}
         ${storageProblem?'<div class="storage-warning" role="alert">Your browser could not save this session. Export it before closing the page.</div>':''}
         ${({home,interview,reflection,review,history,research}[route])()}`;
@@ -132,7 +142,6 @@
           <summary>Practice settings <span>${countLabel(config.count, 'question')}</span></summary>
           <div class="controls-row">
             <div class="field"><label for="questionCount">Number of questions</label><select id="questionCount">${[1,2,3].map(n=>`<option value="${n}" ${config.count===n?'selected':''}>${countLabel(n, 'question')}, with one follow-up each</option>`).join('')}</select></div>
-            <div class="field"><label for="confidenceBefore">How confident do you feel?</label><select id="confidenceBefore">${[1,2,3,4,5].map(n=>`<option value="${n}" ${config.confidence===n?'selected':''}>${n} / 5 · ${['Not at all confident','Slightly confident','Somewhat confident','Confident','Very confident'][n-1]}</option>`).join('')}</select></div>
           </div>
         </details>
         <details class="data-note">
@@ -140,7 +149,7 @@
           <p>The app reads the text from your PDF on its server. ${service.aiProvider==='qwen'?'Qwen processes your role, CV text and answers in this Space. ':''}The app uses your full CV text only to write questions during practice. This browser saves your drafts, quoted passages and practice history.</p>
         </details>
         <div class="form-actions">
-          <button type="submit" class="btn start-button" ${available?'':'disabled aria-describedby="aiStatus"'}>Start AI interview ${ico('arrow')}</button>
+          <button type="submit" class="btn start-button" ${available?'':'disabled aria-describedby="aiStatus"'}>Start AI interview</button>
           <button type="button" class="${available?'btn ghost':'btn secondary'}" data-action="demo">Try the demo</button>
         </div>
         ${!available?`<p class="service-status" id="aiStatus">${busy?'Connecting…':'AI practice is unavailable. You can still try the demo in your browser.'}</p>`:''}
@@ -176,7 +185,7 @@
           <span id="draftStatus">${storageProblem?'Your browser cannot save this draft. Keep this page open.':'Drafts save automatically'}</span></div>
         ${error?`<p class="error" id="answerError" role="alert">${esc(error)}</p>`:''}
         <div class="form-actions">
-          <button class="btn" data-action="submit-answer">${next} ${ico('arrow')}</button>
+          <button class="btn" data-action="submit-answer">${next}</button>
           ${session.mode!=='ai'?'<button class="btn ghost" data-action="fill-demo">Use a sample answer</button>':''}
         </div>
       </div>
@@ -198,7 +207,7 @@
       <div class="writing-form">
         <label class="field-label" for="reflection">What would you like to improve? (optional)</label>
         <textarea id="reflection" class="answer-box" maxlength="4000">${esc(session.reflection)}</textarea>
-        <div class="form-actions"><button class="btn" data-action="show-feedback">See feedback ${ico('arrow')}</button></div>
+        <div class="form-actions"><button class="btn" data-action="show-feedback">See feedback</button></div>
       </div>
     </div>`;
   }
@@ -208,7 +217,7 @@
     if(session?.mode==='ai')result.note='This session has no AI feedback yet. The following tips come from keyword matches in your answer.';
     return result;
   }
-  function miniSignals(t){return `<div class="mini-signals">${E.analyzeAnswer(t).signals.map(s=>`<span class="${s.found?'on':''}" title="${esc(s.found?'Match found':'No match')}">${s.key} ${s.found?'✓':'–'}</span>`).join('')}</div>`;}
+  function miniSignals(t){return `<div class="mini-signals">${E.analyzeAnswer(t).signals.map(s=>`<span class="${s.found?'on':''}">${s.key}: ${s.found?'match found':'no match'}</span>`).join('')}</div>`;}
   function feedbackContent(answer) {
     const analysis = analysisFor(answer);
     const strengths = analysis.strengths.map(item => `
@@ -240,7 +249,7 @@
         </dl>
         <p class="disclaimer">${esc(analysis.note)}</p>
       </details>
-      <button class="btn" data-action="review-tab" data-tab="revise">Revise answer ${ico('arrow')}</button>`;
+      <button class="btn" data-action="review-tab" data-tab="revise">Revise answer</button>`;
   }
 
   function revisionContent(answer) {
@@ -266,7 +275,7 @@
           <div><h3>Original answer</h3>${miniSignals(answer.original)}</div>
           <div><h3>Revised answer</h3>${miniSignals(answer.revision)}</div>
         </div>
-        <p class="hint">These markers show which keywords appear in each version.</p>
+        <p class="hint">The comparison shows which keywords appear in each version.</p>
       </details>` : ''}
       <button class="btn secondary" data-action="review-tab" data-tab="revise">${answer.revision ? 'Continue editing' : 'Revise answer'}</button>`;
   }
@@ -280,7 +289,7 @@
       ${sessionBanner()}
       <div class="page-heading">
         <div><h1>Feedback and revisions</h1><p class="review-context">${esc(roleOf(session).name)}</p></div>
-        <button class="btn secondary" data-action="export-current">${ico('download')}Export as Markdown</button>
+        <button class="btn secondary" data-action="export-current">Export as Markdown</button>
       </div>
       ${session.questions.length > 1 ? `<div class="feedback-tabs" role="group" aria-label="Choose a question">
         ${session.questions.map((_, i) => `<button data-action="select-question" data-index="${i}" class="${i === selectedQuestion ? 'active' : ''}" aria-pressed="${i === selectedQuestion}">Question ${i + 1}${session.answers[i].revision ? ' · Revised' : ''}</button>`).join('')}
@@ -301,15 +310,7 @@
             <div class="coach-buttons">${coaching.map(([kind, label]) => `<button data-action="coach" data-kind="${kind}">${label}</button>`).join('')}</div>
             ${coachReply ? `<p class="coach-reply" role="status">${esc(coachReply)}</p>` : ''}
           </section>
-          <section class="card">
-            <h2>Confidence after practice</h2>
-            <p class="hint">Before practice you rated your confidence ${session.confidenceBefore} out of 5.</p>
-            <div class="confidence" role="group" aria-label="Rate your confidence after practice">
-              ${[1, 2, 3, 4, 5].map(n => `<button class="${session.confidenceAfter === n ? 'selected' : ''}" data-action="confidence-after" data-value="${n}" aria-label="${n} out of 5 after practice" aria-pressed="${session.confidenceAfter === n}">${n}</button>`).join('')}
-            </div>
-            <div class="scale-labels"><span>Not at all confident</span><span>Very confident</span></div>
-            ${session.reflection ? `<details class="previous"><summary>My reflection</summary><p class="reflection-text">${esc(session.reflection)}</p></details>` : ''}
-          </section>
+          ${session.reflection ? `<details class="previous"><summary>My reflection</summary><p class="reflection-text">${esc(session.reflection)}</p></details>` : ''}
           <button class="btn full" data-action="save-session">${session.savedAt ? 'Update saved session' : 'Save this session'}</button>
           ${session.savedAt ? `<p class="small muted" role="status">${data.pending[session.id] ? 'Unconfirmed changes' : 'Saved'} · ${dateOf(session.savedAt)}</p>` : ''}
         </aside>
@@ -321,7 +322,7 @@
     return `
       <div class="page-heading">
         <h1>Practice history</h1>
-        ${sessions.length ? `<button class="btn secondary" data-action="export-all">${ico('download')}Export all as JSON</button>` : ''}
+        ${sessions.length ? `<button class="btn secondary" data-action="export-all">Export all as JSON</button>` : ''}
       </div>
       ${sessions.length ? `<div class="history-list">
         ${sessions.map(item => {
@@ -329,14 +330,14 @@
           const time = dateOf(item.startedAt);
           return `<article class="card history-item">
             <div class="history-info">
-              <h2><button class="link history-title" data-action="open-session" data-id="${esc(item.id)}" aria-label="Open ${role}, ${time}">${role} ${ico('arrow')}</button></h2>
+              <h2><button class="link history-title" data-action="open-session" data-id="${esc(item.id)}" aria-label="Open ${role}, ${time}">${role}</button></h2>
               <p>${time} · ${countLabel(item.questions.length, 'question')} · ${item.answers.filter(a => a.revision).length} revised${item.isDemo ? ' · Demo' : ''}${data.pending[item.id] ? ' · Unconfirmed changes' : ''}</p>
             </div>
-            <div class="history-actions"><button class="btn ghost" data-action="delete-session" data-id="${esc(item.id)}" aria-label="Delete ${role}, ${time}">${ico('trash')}</button></div>
+            <div class="history-actions"><button class="btn ghost" data-action="delete-session" data-id="${esc(item.id)}" aria-label="Delete ${role}, ${time}">Delete</button></div>
           </article>`;
         }).join('')}
       </div><p class="small muted">This browser stores your practice history. Clearing site data deletes it.</p>` : `
-      <section class="empty"><h2>No saved sessions yet</h2><button class="btn" data-action="nav" data-route="home">Start practicing ${ico('arrow')}</button></section>`}`;
+      <section class="empty"><h2>No saved sessions yet</h2><button class="btn" data-action="nav" data-route="home">Start practicing</button></section>`}`;
   }
 
   function research() {
@@ -368,7 +369,7 @@
     const mode=demo?'demo':'ai', count=demo?1:config.count;
     const questions=demo?E.getQuestions(role,config.focus,count):(await API.questions({role,focus:config.focus,count,mode:'ai',...(cv?{cv_text:cv.text}:{})})).questions;
     if(!Array.isArray(questions) || questions.length!==count || questions.some(q=>!q || typeof q.text!=='string' || !q.text.trim() || typeof q.hint!=='string'))throw new Error('The AI returned an incomplete set of questions. Start the interview again.');
-    session={id:uid(),mode,startedAt:new Date().toISOString(),role,focus:config.focus,confidenceBefore:config.confidence,confidenceAfter:null,isDemo:!!demo,questions,index:0,stage:'primary',reflection:'',answers:questions.map(()=>({original:'',followUp:'',followUpAnswer:'',revision:''}))};
+    session={id:uid(),mode,startedAt:new Date().toISOString(),role,focus:config.focus,isDemo:!!demo,questions,index:0,stage:'primary',reflection:'',answers:questions.map(()=>({original:'',followUp:'',followUpAnswer:'',revision:''}))};
     if(demo)session.answers[0].original=E.getDemoAnswer(questions[0]);
     keepDraft();navigate('interview');
   }
@@ -401,12 +402,10 @@
   }
   function download(name,content,type){const blob=new Blob([content],{type});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);toast('Download started. If the file does not appear, check your browser download settings.');}
   function report(s) {
-    const after = s.confidenceAfter == null ? "Not rated" : `${s.confidenceAfter}/5`;
     const sections = [
       "# NextStep interview practice",
       ...(s.isDemo ? ["This demo includes fictional sample answers."] : []),
-      [`Date: ${dateOf(s.startedAt)}`, `Target role: ${roleOf(s).name}`, `Focus: ${practiceScope(s)}`,
-       `Confidence before practice: ${s.confidenceBefore}/5`, `Confidence after practice: ${after}`].join("\n"),
+      [`Date: ${dateOf(s.startedAt)}`, `Target role: ${roleOf(s).name}`, `Focus: ${practiceScope(s)}`].join("\n"),
       s.mode === "ai"
         ? "The AI model provided this feedback for personal practice. It does not assess you for a job."
         : "The demo uses keyword matches to give feedback. The matches do not measure performance or learning.",
@@ -475,7 +474,6 @@
     if(action==='coach'){await perform(async()=>{requireService();const answer=session.answers[selectedQuestion];const text=answer.original+'\n'+answer.followUpAnswer;coachReply=session.mode==='ai'?(await API.coach({...payloadFor(text,session.questions[selectedQuestion]),kind:b.dataset.kind})).reply:E.getCoachReply(b.dataset.kind,text,session.questions[selectedQuestion].text);},'Preparing coaching tips…');return;}
     if(action==='copy-original'){const item=session.answers[selectedQuestion];if((item.revisionDraft || item.revision) && !confirm('Replace this draft with your original answer? Your saved revision stays available until you save again.'))return;item.revisionDraft=item.original;preserveChanges();render();return;}
     if(action==='save-revision'){const item=session.answers[selectedQuestion];const value=(item.revisionDraft ?? item.revision).trim();if(value.length<10){error='Enter at least 10 characters to save your revision.';render();document.getElementById('revision').focus();return;}item.revision=value;item.revisionDraft=value;error='';preserveChanges();reviewTab='compare';render();toast('Revision saved. You can now compare both answers.');return;}
-    if(action==='confidence-after'){session.confidenceAfter=Number(b.dataset.value);preserveChanges();render('.confidence [aria-pressed="true"]');return;}
     if(action==='save-session'){await perform(saveSession,'Saving session…');return;}
     if(action==='export-current'){download(`nextstep-practice-${session.id.slice(0,8)}.md`,report(session),'text/markdown;charset=utf-8');return;}
   });
@@ -500,7 +498,6 @@
       config.count=Number(event.target.value);
       document.querySelector('#practiceOptions summary span').textContent=countLabel(config.count, 'question');
     }
-    if(event.target.id==='confidenceBefore')config.confidence=Number(event.target.value);
   });
   document.addEventListener('input',event=>{
     if(busy)return;const el=event.target;

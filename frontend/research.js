@@ -15,13 +15,5 @@ window.PracticeResearch = [
     url: 'https://arxiv.org/abs/2507.02869',
     design: 'This study inspired feedback that points to details in your answer and suggests what to add next time.',
     limitation: 'This case study looked at a hiring platform. Its feedback excluded soft skills and communication. The study did not test this demo’s STAR keyword checks or measure what students learn from this app.'
-  },
-  {
-    title: 'A Social Cognitive Lens on Employment Anxiety and Career Optimism in the Transition from School to Work',
-    authors: 'Carkit, E.',
-    year: 2025,
-    url: 'https://doi.org/10.1002/cdq.70000',
-    design: 'This study highlights how confident people feel about job-search tasks. You can rate your confidence before and after practice to record how the interview felt.',
-    limitation: 'The researchers surveyed 296 final-year undergraduates in Turkey at one point in time. They found links between factors but could not tell whether one caused another. They did not test AI. The app’s confidence rating is for personal reflection. It has not been validated as a psychological scale or as a way to measure how well the app works.'
   }
 ];

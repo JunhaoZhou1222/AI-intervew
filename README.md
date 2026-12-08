@@ -1,6 +1,5 @@
 ---
 title: NextStep Interview Practice
-emoji: 🎙️
 colorFrom: green
 colorTo: blue
 sdk: gradio
